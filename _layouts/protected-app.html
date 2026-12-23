@@ -24,7 +24,7 @@ layout: default
   <div class="pa-card">
     <div class="pa-lock" aria-hidden="true">🔒</div>
     <p class="pa-title">{{ page.title | default: "Protected Page" }}</p>
-    <p class="pa-sub">{% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}Enter your passphrase to open the workbook. · 150{% else %}This page is password-protected. Enter the passphrase to unlock.{% endif %}</p>
+    <p class="pa-sub">{% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}Enter your passphrase to open the workbook.{% else %}This page is password-protected. Enter the passphrase to unlock.{% endif %}</p>
     <div class="pa-row">
       <label for="pa-pw" class="sr-only">Passphrase</label>
       <input id="pa-pw" type="password" placeholder="Passphrase" autocomplete="off" autofocus />
@@ -36,6 +36,28 @@ layout: default
 </div>
 
 <div id="pa-app">
+  {% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}
+  <style>
+    #mk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;font-size:14px}
+    #mk-tools button,#mk-tools select{font:inherit;padding:7px 11px;border-radius:7px;border:1px solid #8a9ba8;background:var(--sidebar-color,#fafafa);color:inherit;cursor:pointer}
+    #mk-tools #mk-open{background:#12665a;color:white;border-color:#12665a}
+    #mk-status{width:100%;font-weight:600}
+    #pa-app:fullscreen{background:var(--body-background-color,white);overflow:auto;padding:14px}
+  </style>
+  <div id="mk-tools">
+    <button id="mk-open" type="button">Open SQLite file</button>
+    <button id="mk-create" type="button">Create SQLite file</button>
+    <button id="mk-save" type="button" hidden>Save now</button>
+    <select id="mk-history" aria-label="Restore an earlier save" hidden></select>
+    <button type="button" id="mk-expand">Full screen</button>
+    <div id="mk-status" role="status">Browser only · Open your file before playing, or create a new one.</div>
+    <details><summary>How file saving works</summary>
+    <p>Create a new file with a unique name to copy current progress. Choosing an existing name in Save As can erase that file. Next visit, use Open SQLite file and select the same file. File mode saves automatically and keeps five earlier saves. Wait for Saved before closing. Use one tab at a time.</p>
+    <p>File progress is separate from browser progress. The workbook passphrase protects saved answers. Keep a separate backup on another drive.</p></details>
+  </div>
+  <script src="/assets/mk-practice/sql-wasm-inline-1.17.0.js" integrity="sha384-OljHcP0i7JZblr8/+WpjR7NiAk/u2ZyOHliVlKcXZVzeIiLQ0AwFF60G0HDV2EQv"></script>
+  <script src="/assets/mk-practice/progress-v1.js"></script>
+  {% endif %}
   <div id="pa-bar"><a id="pa-full" href="#" target="_blank" rel="noopener">Open full page ↗</a></div>
   <iframe id="pa-frame" title="{{ page.title }}"></iframe>
 </div>
@@ -209,8 +231,14 @@ layout: default
     {% endif %}
   }
 
-  function reveal(htmlBlob) {
+  async function reveal(htmlBlob, passphrase) {
+    {% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}
+    var url = await window.prepareWorkbook(htmlBlob,passphrase,frame);
+    document.getElementById("pa-bar").style.display="none";
+    document.getElementById("mk-expand").onclick=function(){if(document.fullscreenElement) document.exitFullscreen();else app.requestFullscreen();};
+    {% else %}
     var url = URL.createObjectURL(htmlBlob.type === 'text/html' ? htmlBlob : new Blob([htmlBlob], { type: 'text/html' }));
+    {% endif %}
     frame.src = url;
     full.href = url;
     gate.style.display = 'none';
@@ -222,7 +250,7 @@ layout: default
       btn.disabled = true;
       var out = await decrypt(passphrase);
       if (cache) { try { localStorage.setItem(STORAGE_KEY, passphrase); } catch (_) {} }
-      reveal(out);
+      await reveal(out,passphrase);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'OperationError') {
         showError('Incorrect passphrase — please try again.');
@@ -242,7 +270,7 @@ layout: default
     btn.disabled = true;
     input.disabled = true;
     try {
-      reveal(await decrypt(cached));
+      await reveal(await decrypt(cached),cached);
     } catch (error) {
       cipherPromise = null;
       if (error instanceof DOMException && error.name === 'OperationError') {
@@ -264,3 +292,4 @@ layout: default
   init();
 })();
 </script>
+
