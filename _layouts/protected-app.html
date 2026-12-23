@@ -24,7 +24,7 @@ layout: default
   <div class="pa-card">
     <div class="pa-lock" aria-hidden="true">🔒</div>
     <p class="pa-title">{{ page.title | default: "Protected Page" }}</p>
-    <p class="pa-sub">This page is password-protected. Enter the passphrase to unlock.</p>
+    <p class="pa-sub">{% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}Enter your passphrase to open the workbook. · 150{% else %}This page is password-protected. Enter the passphrase to unlock.{% endif %}</p>
     <div class="pa-row">
       <label for="pa-pw" class="sr-only">Passphrase</label>
       <input id="pa-pw" type="password" placeholder="Passphrase" autocomplete="off" autofocus />
@@ -163,7 +163,7 @@ layout: default
     showStatus('Decrypting…');
     var salt = blob.slice(0, 16);
     var iv = blob.slice(16, 28);
-    var ct = blob.slice(28);
+    var ct = blob.subarray(28);
     var mat = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), { name: 'PBKDF2' }, false, ['deriveKey']);
     var key = await crypto.subtle.deriveKey(
       { name: 'PBKDF2', salt: salt, iterations: 100000, hash: 'SHA-256' },
@@ -172,12 +172,45 @@ layout: default
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('This browser cannot decompress the content (DecompressionStream missing)');
     }
+    {% if page.blob == '/assets/mk-practice/mk-quest-workbooks-grades-3-4.bin' %}
+    showStatus('Passphrase accepted. Unpacking workbook…');
+    var offset = 0;
+    var chunks = [];
+    var total = 0;
+    try {
+      var source = new ReadableStream({
+        pull: function (controller) {
+          if (offset >= gz.byteLength) { controller.close(); return; }
+          var length = Math.min(65536, gz.byteLength - offset);
+          controller.enqueue(new Uint8Array(gz, offset, length));
+          offset += length;
+        }
+      });
+      var reader = source.pipeThrough(new DecompressionStream('gzip')).getReader();
+      while (true) {
+        var item = await reader.read();
+        if (item.done) break;
+        chunks.push(item.value);
+        total += item.value.byteLength;
+      }
+      if (!total) throw new Error('Empty workbook');
+    } catch (error) {
+      throw new Error('Unpacking failed after ' + total + ' bytes: ' + error.message);
+    }
+    showStatus('Opening workbook…');
+    try {
+      return new Blob(chunks, {type: 'text/html'});
+    } catch (error) {
+      throw new Error('Creating workbook view failed: ' + error.message);
+    }
+    {% else %}
     var stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
     return await new Response(stream).blob();
+    {% endif %}
   }
 
   function reveal(htmlBlob) {
-    var url = URL.createObjectURL(new Blob([htmlBlob], { type: 'text/html' }));
+    var url = URL.createObjectURL(htmlBlob.type === 'text/html' ? htmlBlob : new Blob([htmlBlob], { type: 'text/html' }));
     frame.src = url;
     full.href = url;
     gate.style.display = 'none';
