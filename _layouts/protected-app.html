@@ -74,6 +74,59 @@ layout: default
     errEl.style.display = 'none';
   }
 
+  {% if site.workbook_parts and page.blob == site.workbook_parts.path %}
+  var parts = {{ site.workbook_parts | jsonify }};
+  var received = new Uint8Array(parts.bytes);
+  var done = new Set();
+  async function downloadParts() {
+    var count = Math.ceil(parts.bytes / parts.size);
+    var next = 0;
+    var failure;
+    function progress() {
+      showStatus('Downloading workbook · ' + done.size + ' of ' + count + ' parts');
+    }
+    async function worker() {
+      while (!failure && next < count) {
+        var i = next++;
+        if (done.has(i)) continue;
+        var offset = i * parts.size;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          var controller = new AbortController();
+          var timer = setTimeout(function () { controller.abort(); }, 45000);
+          try {
+            var response = await fetch(parts.root + '/' + i + '.txt', {
+              signal: controller.signal, cache: attempt ? 'reload' : 'default'
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            var block = atob(await response.text());
+            if (block.length !== Math.min(parts.size, parts.bytes - offset)) throw new Error('Incomplete part');
+            for (var j = 0; j < block.length; j++) received[offset + j] = block.charCodeAt(j);
+            done.add(i);
+            progress();
+            break;
+          } catch (e) {
+            if (attempt === 2) failure = new Error('Part ' + (i + 1) + ' failed (' + e.message + '). Click Unlock to resume.');
+            else await new Promise(function (resolve) { setTimeout(resolve, 500 * (attempt + 1)); });
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      }
+    }
+    progress();
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    if (failure) throw failure;
+    return received.buffer;
+  }
+
+  function fetchCipher() {
+    if (!cipherPromise) cipherPromise = downloadParts().catch(function (error) {
+      cipherPromise = null;
+      throw error;
+    });
+    return cipherPromise;
+  }
+  {% else %}
   async function downloadCipher(retry) {
     showStatus(retry ? 'Download interrupted. Retrying…' : 'Downloading encrypted content…');
     var controller = new AbortController();
@@ -104,6 +157,7 @@ layout: default
     return cipherPromise;
   }
 
+  {% endif %}
   async function decrypt(passphrase) {
     var blob = new Uint8Array(await fetchCipher());
     showStatus('Decrypting…');
@@ -142,7 +196,7 @@ layout: default
       } else if (e instanceof TypeError && /subtle/.test(e.message)) {
         showError('Error: Web Crypto API unavailable. This page requires HTTPS.');
       } else {
-        showError('Error (' + e.name + '): ' + e.message);
+        showError(e.message);
       }
     }
   }
