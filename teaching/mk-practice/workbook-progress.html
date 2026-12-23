@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Workbook progress check</title>
+<style>body{background:#f2f6f6;color:#153446;font:17px/1.5 system-ui;margin:6vh auto;padding:1rem;max-width:650px}main{background:white;border-radius:18px;padding:6%;box-shadow:0 6px 30px #1232}small{color:#17655b;letter-spacing:.1em;font-weight:bold}h1{line-height:1.2}#result{background:#e8f3ef;padding:1rem;border-radius:8px;font-weight:600}button{background:#06594f;color:white;font:inherit;padding:.7rem 1rem;border:0;border-radius:8px;cursor:pointer}button:disabled{opacity:.45}li{overflow-wrap:anywhere}</style>
+<main><small>MATH KANGAROO · GRADES 3–4</small><h1>Workbook progress check</h1>
+<p>This page reads this browser’s workbook records only. It does not change them or upload a copy.</p>
+<p id="result" role="status">Checking this browser…</p>
+<ul id="records"></ul>
+<button id="backup" disabled>Download workbook backup</button>
+<p>Keep the JSON file private. It may include your child’s name and answers. A backup can only include records found here.</p></main>
+<script>
+const result=document.getElementById('result'), button=document.getElementById('backup');
+const keys=['mk-player','mk-quest-active','mk-wquest-active','mk-wb-4','mk-wb-5','mk-wb-N','mk-builder','mk-wquest-builder','mk-nquest-builder'];
+for(let year=1990;year<=2030;year++)keys.push('mk-g34-'+year);
+const data={};
+try{
+ for(const key of keys){
+  const value=localStorage.getItem(key);
+  if(value===null)continue;
+  data[key]=value;
+  const li=document.createElement('li');
+  li.textContent=key+' · '+value.length+' characters';
+  document.getElementById('records').appendChild(li);
+ }
+ button.disabled=!Object.keys(data).length;
+ if(!('mk-player' in data)){
+  result.textContent='Player record missing. '+(button.disabled?'No workbook records found in this browser profile.':'Other workbook records found. Save a copy before playing.');
+ }else{
+  try{
+   const p=JSON.parse(data['mk-player']);
+   if(!p || !p.badges || typeof p.badges!=='object')throw Error();
+   result.textContent='Player record found · '+Object.keys(p.badges).length+' badges · '+Number(p.xp||0)+' XP · '+Object.keys(p.st||{}).length+' question records';
+  }catch(e){result.textContent='Player record found but unreadable. Download the original before playing.';}
+ }
+}catch(e){result.textContent='Chrome could not read local storage. '+e.name;}
+button.onclick=()=>{
+ const file=new Blob([JSON.stringify({format:'mk-g34-backup-v1',created:new Date().toISOString(),records:data})],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='mk-workbook-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+};
+</script></html>
