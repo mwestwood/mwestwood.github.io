@@ -74,11 +74,31 @@ layout: default
     errEl.style.display = 'none';
   }
 
+  async function downloadCipher(retry) {
+    showStatus(retry ? 'Download interrupted. Retrying…' : 'Downloading encrypted content…');
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 120000);
+    try {
+      var r = await fetch(BLOB_URL, {
+        cache: retry ? 'reload' : 'no-cache',
+        signal: controller.signal
+      });
+      if (!r.ok) throw new Error('Could not load content (' + r.status + ')');
+      var data = await r.arrayBuffer();
+      if (data.byteLength < 44) throw new Error('Incomplete download');
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function fetchCipher() {
     if (!cipherPromise) {
-      cipherPromise = fetch(BLOB_URL).then(function (r) {
-        if (!r.ok) throw new Error('Could not load content (' + r.status + ')');
-        return r.arrayBuffer();
+      cipherPromise = downloadCipher(false).catch(function () {
+        return downloadCipher(true);
+      }).catch(function (error) {
+        cipherPromise = null;
+        throw new Error('Download failed. Check your connection and click Unlock to retry. (' + error.message + ')');
       });
     }
     return cipherPromise;
@@ -86,6 +106,7 @@ layout: default
 
   async function decrypt(passphrase) {
     var blob = new Uint8Array(await fetchCipher());
+    showStatus('Decrypting…');
     var salt = blob.slice(0, 16);
     var iv = blob.slice(16, 28);
     var ct = blob.slice(28);
@@ -111,7 +132,6 @@ layout: default
 
   async function tryUnlock(passphrase, cache) {
     try {
-      showStatus('Decrypting…');
       btn.disabled = true;
       var out = await decrypt(passphrase);
       if (cache) { try { localStorage.setItem(STORAGE_KEY, passphrase); } catch (_) {} }
@@ -136,11 +156,15 @@ layout: default
     input.disabled = true;
     try {
       reveal(await decrypt(cached));
-    } catch (_) {
-      try { localStorage.removeItem(STORAGE_KEY); } catch (__) {}
+    } catch (error) {
+      cipherPromise = null;
+      if (error instanceof DOMException && error.name === 'OperationError') {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (__) {}
+      }
       btn.disabled = false;
       input.disabled = false;
       statusEl.style.display = 'none';
+      if (error.name !== 'OperationError') showError(error.message);
     }
   }
 
