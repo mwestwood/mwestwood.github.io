@@ -1136,6 +1136,11 @@ Re-run the script to update an app; `encrypt-batch.py` skips these pages.
 The same script publishes the Grade 4 Challenge Lab under `teaching/ta-g4-math/`
 (plain index, nav_order 52): append `ta-g4-math TA-G4-Math` as the last two args.
 
+It also publishes standalone HTML explainers under **AI → Tools** (`ai/tools/`,
+plain index, nav_order 13): append `ai/tools Tools`. A section containing a slash
+is a path from the site root, so the page goes to `ai/tools/<slug>.md` and the
+blob to `assets/ai/tools/<slug>.bin`.
+
 ### Inspect encrypted content without changing it
 
 ```bash

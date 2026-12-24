@@ -239,6 +239,15 @@ layout: default
     {% else %}
     var url = URL.createObjectURL(htmlBlob.type === 'text/html' ? htmlBlob : new Blob([htmlBlob], { type: 'text/html' }));
     {% endif %}
+    /* Outside sites refuse to load inside a frame, so open those links in a new tab. */
+    frame.addEventListener('load', function () {
+      try {
+        frame.contentDocument.querySelectorAll('a[href^="http"]:not([target])').forEach(function (a) {
+          a.target = '_blank';
+          a.rel = 'noopener';
+        });
+      } catch (_) {}
+    });
     frame.src = url;
     full.href = url;
     gate.style.display = 'none';
